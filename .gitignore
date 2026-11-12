@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Data (large; downloaded by fetch_kddcup99 or supplied separately)
+kddcup_data_10_percent.gz
+scikit_learn_data/
+
+# LaTeX build files (keep report.tex and report.pdf)
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,295 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\input{results/numbers.tex}
+\makeatletter\newcommand{\rawinput}[1]{\@@input #1 }\makeatother  % plain TeX \input: no file-end hook tokens inside tabulars
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.1}
+
+\newcommand{\cost}{\mathrm{cost}}
+\newcommand{\Bhat}{\hat B}
+\newcommand{\Bplus}{B^{+}}
+\newcommand{\Loss}{\mathrm{Loss}}
+
+\title{CSE558 Data Science -- Assignment\\[2pt]
+\large Johnson--Lindenstrauss projections for $k$-means clustering and for linear regression\\
+on the KDD Cup 1999 (10\%) data}
+\author{Roll number: \textbf{2023214}\\(individual submission)}
+\date{Submission deadline: 22/11/26, 23:59}
+
+\begin{document}
+\maketitle
+
+\section*{0. Setup, conventions and sources}
+
+\paragraph{Data matrix.}
+\texttt{fetch\_kddcup99(subset=None, as\_frame=True)} returns the 10\% data (23 distinct labels).
+I one-hot encode \texttt{protocol\_type} (3 values), \texttt{service} (66) and \texttt{flag} (11), convert the other 38 features to float, drop every constant column (\texttt{num\_outbound\_cmds} and \texttt{is\_host\_login}), and rescale each remaining column to $[0,1]$ by $(x-\min)/(\max-\min)$. The result is
+\[
+D\in\mathbb{R}^{n\times d},\qquad \boxed{n=\nRows,\quad d=\dCols}\qquad(\text{float64}),
+\]
+with $\mathrm{rank}(D)=\rankD$ (\texttt{numpy.linalg.matrix\_rank}). So $D$ is rank-deficient: each one-hot block sums to the all-ones vector in every row, and since there is no intercept column this alone gives two linear dependencies. The response of Question~2 is $y_i=1$ if the label is not \texttt{b'normal.'}; this holds for \nAttack{} connections (\attackFrac\%).
+
+\paragraph{Reproducibility.}
+One master seed (0) feeds \texttt{numpy.random.SeedSequence}; every experiment, $m$ and repetition gets its own child stream (\texttt{common.make\_rng}), and the same scheme seeds the \texttt{random\_state} of every \texttt{KMeans}. All random matrices are generated with \texttt{numpy}; \texttt{sklearn.random\_}\allowbreak\texttt{projection} is not used. BLAS is limited to one thread so that timings are comparable. I ran the complete pipeline three times; every number below except wall-clock times was identical in all runs. Hardware and software: \hwCpu{} (1 core), Python \hwPython, numpy \hwNumpy, pandas \hwPandas, scikit-learn \hwSklearn. Wall-clock times are therefore specific to this machine; the trends are what matter.
+
+\paragraph{Checks.}
+\texttt{verify\_checks.py} compares each building block with an independent computation (brute-force nearest-centre cost, an explicit dense $S$ equal to the CountSketch, the one-hot blocks, a minimum-norm solution computed from the SVD, \dots); all checks pass.
+
+\paragraph{Discussion with other groups and sources.}
+I did not discuss the solutions with anyone. Sources consulted:
+K.~Makarychev, Y.~Makarychev, I.~Razenshteyn, \emph{Performance of Johnson--Lindenstrauss transform for $k$-means and $k$-medians clustering}, STOC 2019, \url{https://arxiv.org/abs/1811.03195};
+K.~L.~Clarkson, D.~P.~Woodruff, \emph{Low rank approximation and regression in input sparsity time}, STOC 2013, \url{https://arxiv.org/abs/1207.6365};
+the source code of scikit-learn's \texttt{fetch\_kddcup99} and the \texttt{numpy.linalg.lstsq} documentation.
+
+% =====================================================================
+\section{JL for $k$-means clustering ($k=15$)}
+
+Throughout, $A\in\mathbb{R}^{m\times d}$ has i.i.d.\ $N(0,1/m)$ entries and $E=DA^{\top}$. Every clustering uses \texttt{KMeans(n\_clusters=15, n\_init=5)}.
+$\cost(D,B)$ is always evaluated from its definition (assign each row of $D$ to its nearest centre, add the squared distances).
+
+\subsection*{(a) $k$-means on $D$}
+The centres $B$ have $\boxed{\cost(D,B)=\QoneCostB}$ and the run took $\boxed{\QoneTimeA\ \text{s}}$ (best of 5 initialisations, \QoneIterA{} Lloyd iterations). The value agrees with scikit-learn's \texttt{inertia\_} to a relative $10^{-11}$. The largest cluster contains \QoneBigClusterPct\% of the connections.
+
+\subsection*{(b) $\Bhat$: cluster means in $\mathbb{R}^d$}
+For each $m\in\{5,10,15,20,25\}$ and each of 5 independent draws of $A$ I clustered $E$ and formed $\hat b_j=\frac1{|C_j|}\sum_{i\in C_j}D_i$. Table~\ref{tab:q1bc} gives the mean, smallest and largest of $\cost(D,\Bhat)/\cost(D,B)$ over the 5 runs (Figure~\ref{fig:q1ratio}); all 25 individual runs are listed in Appendix~A.
+
+\begin{table}[H]
+\centering
+\caption{Q1(b,c): $\cost(D,\cdot)/\cost(D,B)$ over 5 runs per $m$. Left block: $\Bhat$; right block: $\Bplus$.}
+\label{tab:q1bc}
+\begin{tabular}{r ccc ccc}
+\toprule
+ & \multicolumn{3}{c}{$\cost(D,\Bhat)/\cost(D,B)$} & \multicolumn{3}{c}{$\cost(D,\Bplus)/\cost(D,B)$}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+$m$ & mean & min & max & mean & min & max\\
+\midrule
+\rawinput{results/q1_table_bc.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{results/q1_ratio.pdf}\hfill
+\includegraphics[width=0.49\linewidth]{results/q1_ratio_hat_zoom.pdf}
+\caption{Q1(b,c). Left: mean ratio (bars) with min/max over 5 runs (log scale) for $\Bhat$ and $\Bplus$. Right: $\Bhat$ only, on a linear axis that does not start at 0.}
+\label{fig:q1ratio}
+\end{figure}
+
+\textbf{Trend in $m$.} The ratio for $\Bhat$ falls as $m$ grows: the mean is \QoneHatMeanFive{} at $m=5$, \QoneHatMeanTen{} at $m=10$, \QoneHatMeanFifteen{} at $m=15$, \QoneHatMeanTwenty{} at $m=20$ and \QoneHatMeanTwentyFive{} at $m=25$. The spread across draws of $A$ shrinks too (range $[\QoneHatMinFive,\QoneHatMaxFive]$ at $m=5$, $[\QoneHatMinTwentyFive,\QoneHatMaxTwentyFive]$ at $m=25$). At $m=5$ one run is clearly poor (ratio \QoneWorstFiveRatio), while for $m\ge10$ no run is more than a factor \QoneMaxHatTenUp{} above $\cost(D,B)$. This matches the theory: a JL map to $O(\log(k/\varepsilon)/\varepsilon^{2})$ dimensions preserves the cost of \emph{every} partition within $1\pm\varepsilon$ (Makarychev--Makarychev--Razenshteyn), so the partition found on $E$ is a good partition of $D$, and the error decreases as $m$ (i.e.\ $1/\varepsilon^{2}$) grows. The theorem is asymptotic with unspecified constants, so I compare only the qualitative trend.
+
+\textbf{Ratios below 1.} \QoneBelowCount{} of the \QoneBelowTotal{} runs have a ratio below 1: $m=\QoneBelowAM$, run \QoneBelowARep{} ($\QoneBelowARatio$) and $m=\QoneBelowBM$, run \QoneBelowBRep{} ($\QoneBelowBRatio$). This is not a contradiction. $k$-means (Lloyd's algorithm) only finds a \emph{local} minimum, so $\cost(D,B)$ is the best of 5 local minima, not the optimal cost, and the ratio is relative to this heuristic baseline (not to the true optimum, which no clustering can beat). The partition found on $E$ is a different starting point for the problem in $\mathbb{R}^d$, and its cluster means $\Bhat$ (the best centres for that partition) can happen to give a lower cost than the local minimum $B$. In effect the projection acts like an additional random restart.
+
+\subsection*{(c) $B^{+}=\{A^{+}a\}$: centres mapped back with the pseudo-inverse}
+In the same runs, each centre $a\in\mathbb{R}^m$ of the $k$-means solution on $E$ was mapped to $A^{+}a$ (\texttt{numpy.linalg.pinv}). The ratio $\cost(D,\Bplus)/\cost(D,B)$ is in the right block of Table~\ref{tab:q1bc}: between \QonePlusMin{} and \QonePlusMax{} in every run, i.e.\ \textbf{more than 55 times worse} than $B$ and far worse than $\Bhat$; it decreases only slowly with $m$.
+
+The reason is geometric. The centre of a cluster of $E$ is (up to the last Lloyd iteration) the mean of the rows $A D_i$, i.e.\ $a_j=A\mu_j$ with $\mu_j$ the mean of the original rows. Hence $A^{+}a_j=A^{+}A\mu_j=P\mu_j$, where $P=A^{+}A$ is the orthogonal projector onto the $m$-dimensional row space of $A$. So $\Bplus$ is $\Bhat$ projected onto a random $m$-dimensional subspace of $\mathbb{R}^{d}$ and keeps only about a fraction $m/d$ of the squared norm of each centre. I confirmed numerically that $\Bplus$ and $\Bhat P$ agree (relative difference $1.6\cdot10^{-4}$ at $m=5$) and that the kept fraction is $0.22$ at $m=25$ versus $m/d=0.216$. With data in $[0,1]^d$ the centres are shrunk far from where the data lie, and since $m/d\le0.22$ this improves only slowly with $m$.
+
+\textbf{Which to use?} $\Bhat$. It costs one extra pass over $D$ ($O(nd)$) to average the rows of each cluster, it is the optimal choice of centres for the partition found on $E$, and its cost is within a few percent of $\cost(D,B)$ for $m\ge10$. $\Bplus$ needs no access to $D$, but its cost is more than 55 times worse.
+
+\subsection*{(d) Running time}
+Table~\ref{tab:q1time} and Figure~\ref{fig:q1time} give the time of drawing $A$, computing $E=DA^{\top}$ and running $k$-means on $E$, averaged over the 5 runs (forming $\Bhat$, the pseudo-inverse and cost evaluation are not included). The horizontal line is the \QoneTimeA\,s of part~(a).
+
+\begin{table}[H]
+\centering
+\caption{Q1(d): mean wall-clock time (s) over 5 runs. ``Speed-up'' is the time of (a) divided by the total.}
+\label{tab:q1time}
+\begin{tabular}{r cccc c}
+\toprule
+$m$ & draw $A$ & $E=DA^{\top}$ & $k$-means on $E$ & total & speed-up\\
+\midrule
+\rawinput{results/q1_table_time.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{results/q1_time.pdf}
+\caption{Q1(d): time of ``draw $A$ + compute $E$ + $k$-means on $E$'' against $m$; dashed line: $k$-means on $D$.}
+\label{fig:q1time}
+\end{figure}
+
+Every projected run is faster than clustering $D$: speed-ups from \QoneSpeedMax$\times$ ($m=5$) down to \QoneSpeedMin$\times$ ($m=25$). The time grows roughly linearly with $m$ (\QoneTimeFive\,s at $m=5$, \QoneTimeTwentyFive\,s at $m=25$) because a Lloyd iteration costs $O(nmk)$; the number of iterations also varies between runs, so the curve is not perfectly smooth. Drawing $A$ and forming $E$ together take under 0.2\,s, so they do not matter. The gain is moderate because $d=\dCols$ is already small; it would be larger for larger $d$.
+
+\subsection*{(e) Distortion of pairwise distances versus distortion of the clustering cost}
+I drew $10^{4}$ random pairs $(i,l)$ with $i\neq l$ and $D_i\ne D_l$ (a rejection step is necessary: only 145\,584 rows of $D$ are distinct), the same pairs for every $m$. For each $m$: (i) with one draw of $A$ I computed $\|E_i-E_l\|^2/\|D_i-D_l\|^2$ for the pairs; (ii) for \QoneNiter{} independent draws of $A$ I computed $\cost_E(\mathcal C_D)/\cost_D(\mathcal C_D)$ for the clusters $\mathcal C_D$ of part~(a).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{results/q1_boxplots.pdf}
+\caption{Q1(e): box plots (log scale), (i) pairwise distance ratios (one draw of $A$, $10^4$ pairs) and (ii) clustering-cost ratios (20 draws of $A$), for each $m$. Whiskers: 1.5 IQR.}
+\label{fig:q1box}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Q1(e): summary of the two ratios. ``theory'' is $\sqrt{2/m}$, the standard deviation of $\chi^2_m/m$ (one fixed pair over independent draws of $A$).}
+\label{tab:q1e}
+\small
+\begin{tabular}{r ccccc cccc}
+\toprule
+ & \multicolumn{5}{c}{(i) pair ratios ($10^4$ pairs, one $A$)} & \multicolumn{4}{c}{(ii) cost ratios (20 draws)}\\
+\cmidrule(lr){2-6}\cmidrule(lr){7-10}
+$m$ & mean & sd & theory & $Q_1$ & $Q_3$ & mean & sd & min & max\\
+\midrule
+\rawinput{results/q1_table_e.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Which has the smaller spread?} The clustering-cost ratio (ii), at every $m$: its standard deviation is \QoneSdRatioMin--\QoneSdRatioMax{} times smaller than that of the pair ratios (i) (Table~\ref{tab:q1e}, Figure~\ref{fig:q1box}). The cost is a sum over $n=\nRows$ points of squared distances to the cluster means, so the distortions of many different directions average out; a single pair has no such averaging and is distorted like $\chi^2_m/m$.
+
+\textbf{Change with $m$.} Both spreads decrease overall as $m$ grows, but neither is strictly monotone. For (i) the sd falls from \QonePairSdFive{} ($m=5$) to \QonePairSdTwentyFive{} ($m=25$) with its smallest value \QonePairSdTwenty{} at $m=20$; the boxes in Figure~\ref{fig:q1box} narrow up to $m=20$. These values are below the single-pair $\sqrt{2/m}$ ($\QoneTheoryFive$ at $m=5$, $\QoneTheoryTwentyFive$ at $m=25$), and the means over pairs (\QonePairMeanFive, \QonePairMeanTen, \QonePairMeanFifteen, \QonePairMeanTwenty, \QonePairMeanTwentyFive) differ from 1: $E\|Ax\|^2=\|x\|^2$ holds on average over draws of $A$, whereas here one fixed $A$ distorts all pairs in a correlated way. For (ii) the sd is \QoneCostSdFive, \QoneCostSdTen, \QoneCostSdFifteen, \QoneCostSdTwenty{} and \QoneCostSdTwentyFive{} for $m=5,\dots,25$: it falls to $m=20$ and then rises at $m=25$. With only 20 draws the sample sd itself has a relative standard error of roughly 16\%, so this rise is within sampling noise (I do not claim it is real). The means of (ii) lie between \QoneCostMeanMin{} and \QoneCostMeanMax, i.e.\ the cost is preserved on average, but at $m=5$ a single draw can move the cost by tens of percent (range $[\QoneCostRangeFiveLo,\QoneCostRangeFiveHi]$).
+
+% =====================================================================
+\section{JL for linear regression (CountSketch)}
+
+\subsection*{(a) Full least squares}
+\texttt{numpy.linalg.lstsq(D, y)} gives $b$ with $\boxed{\Loss(D,y,b)=\QtwoLossB}$ in $\boxed{\QtwoTimeB\ \text{s}}$. For reference, the zero predictor has loss $\|y\|^2=\QtwoLossZero$, so the fitted model's loss is \QtwoLossPct\% of this. Because $D$ is rank-deficient ($\rankD<\dCols$), \texttt{lstsq} returns the minimum-norm minimiser ($\|b\|_2=\QtwoNormB$); the loss is the same for any minimiser. I checked it against an exact minimum-norm solution computed from the SVD.
+
+\subsection*{(b) Sketch-and-solve with CountSketch}
+For each $m\in\{50,100,200,500,1000,2000,5000\}$ I drew $S$ (bucket $h(i)$ uniform in $\{1,\dots,m\}$, sign $\sigma(i)$ uniform in $\{\pm1\}$), formed $SD$ and $Sy$ by adding each signed row of $D$ to row $h(i)$ with \texttt{numpy.add.at} (the matrix $S$ is never stored), and solved $\min_a\|SDa-Sy\|^2$ with \texttt{lstsq}; 5 fresh sketches per $m$. Table~\ref{tab:q2b} summarises the runs (all 35 are in Appendix~A); Figure~\ref{fig:q2ratio} plots the mean ratio on log--log axes with the smallest and largest of the 5 ratios as error bars.
+
+\begin{table}[H]
+\centering
+\caption{Q2(b): means over 5 sketches (ratio also min and max). $\Loss(D,y,b)=\QtwoLossB$ and $\mathrm{rank}(D)=\rankD$.}
+\label{tab:q2b}
+\begin{tabular}{r r ccc r}
+\toprule
+$m$ & $\Loss(D,y,\tilde a)$ & ratio (mean) & ratio (min) & ratio (max) & $\|SD\tilde a-Sy\|^2$\\
+\midrule
+\rawinput{results/q2_table_b.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{results/q2_ratio.pdf}\hfill
+\includegraphics[width=0.49\linewidth]{results/q2_sketched_loss.pdf}
+\caption{Q2(b). Left: mean $\Loss(D,y,\tilde a)/\Loss(D,y,b)$ against $m$ (log--log; bars: min/max of 5). Right: mean sketched loss $\|SD\tilde a-Sy\|^2$ against $m$; dashed: $\Loss(D,y,b)$; dotted: $m=\mathrm{rank}(D)$. (Values below $10^{-12}$ are drawn at $10^{-12}$.)}
+\label{fig:q2ratio}
+\end{figure}
+
+\textbf{Below $m=\mathrm{rank}(D)=\rankD$ ($m=50,100$).} $SD$ has only $m<\rankD$ rows, so the sketched system $SDa=Sy$ is underdetermined and \texttt{lstsq} fits it exactly (minimum-norm interpolation): the sketched loss is numerically zero (at most $\QtwoSkBelowMaxRun$ in all 10 runs). The solution $\tilde a$ is nevertheless poor on the real data: the ratio is \QtwoRatioMeanFifty{} at $m=50$ and \QtwoRatioMeanHundred{} (range \QtwoRatioMinHundred--\QtwoRatioMaxHundred) at $m=100$. The ratio is \emph{larger} at $m=100$ than at $m=50$, i.e.\ it grows as $m$ approaches the rank: the minimum-norm interpolant of a barely-determined system is the most unstable, a peak at $m\approx\mathrm{rank}(D)$ rather than a monotone decrease.
+
+\textbf{Above the rank ($m\ge200$).} The sketched system is overdetermined, the sketched loss becomes positive and the ratio decreases quickly and monotonically: \QtwoRatioMeanTwoHundred{} ($m=200$), \QtwoRatioMeanFiveHundred{} (500), \QtwoRatioMeanThousand{} (1000), \QtwoRatioMeanTwoThousand{} (2000), \QtwoRatioMeanFiveThousand{} (5000), with min--max ranges of the 5 runs becoming narrow. For $m\ge500$ the quantity (ratio$\,-1)\cdot m$ is between \QtwoCMin{} and \QtwoCMax, so empirically ratio $\approx 1+c/m$ with $c$ of the order of $\mathrm{rank}(D)=\rankD$; getting within a factor $1+\varepsilon$ needs $m\approx c/\varepsilon$. (The CountSketch guarantee of Clarkson--Woodruff is $\mathrm{poly}(\mathrm{rank}/\varepsilon)$ rows, which is a worst-case statement; I only observe what happens on this data.) The ratio is always $\ge1$ because $b$ minimises the true loss.
+
+The \textbf{sketched loss} behaves differently from the true loss: it is exactly 0 below the rank, then jumps to \QtwoSkTwoHundred{} at $m=200$ and increases with $m$ (\QtwoSkFiveHundred, \QtwoSkThousand, \QtwoSkTwoThousand, \QtwoSkFiveThousand{} for $m=500,\dots,5000$) towards $\Loss(D,y,b)=\QtwoLossB$ \emph{from below}. It is smaller than the loss on the real data because $\tilde a$ is chosen to fit the sketch (it over-fits the sketch), and since $\tilde a$ minimises the sketched loss, that loss is at most $\|Sv\|^2$ (the sketched loss of $b$), whose mean is $\|v\|^2=\QtwoLossB$ by part (d). The gap shrinks as $m$ grows relative to the rank.
+
+\subsection*{(c) Time}
+For each $m$ I timed drawing $S$, forming $SD$ and $Sy$, and computing $\tilde a$, averaged over the 5 runs (Table~\ref{tab:q2time}, Figure~\ref{fig:q2time}).
+
+\begin{table}[H]
+\centering
+\caption{Q2(c): mean time (s) over 5 runs; the full solution of (a) takes \QtwoTimeB\,s.}
+\label{tab:q2time}
+\begin{tabular}{r ccc c}
+\toprule
+$m$ & draw $S$, form $SD$, $Sy$ & solve for $\tilde a$ & total & speed-up vs (a)\\
+\midrule
+\rawinput{results/q2_table_time.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{results/q2_time.pdf}
+\caption{Q2(c): time of the sketched solution against $m$ (log--log); dashed: full least squares.}
+\label{fig:q2time}
+\end{figure}
+
+The sketched solution takes about \QtwoTimeMin--\QtwoTimeMax\,s for every $m$, i.e.\ \QtwoSpeedMin--\QtwoSpeedMax$\times$ faster than the full solve (\QtwoTimeB\,s). It is almost independent of $m$ because the cost is dominated by the single $O(nd)$ pass over $D$ that forms $SD$; the totals show no systematic trend in $m$ (timing noise on one core). Solving the sketched problem costs $O(md^2)$ and takes at most \QtwoSolveMax\,s even for $m=5000$. The full solve costs $O(nd^2)$. The gain is limited here because $d=\dCols$ is small; it grows with $d$.
+
+\subsection*{(d) Concentration of $\|Sv\|^2/\|v\|^2$ for the residual}
+With $v=Db-y$ ($\|v\|^2=\QtwoLossB$) I drew 100 independent CountSketches for $m\in\{50,500,5000\}$ and computed $\|Sv\|^2/\|v\|^2$.
+
+\begin{table}[H]
+\centering
+\caption{Q2(d): 100 sketches per $m$. ``theory sd'' is $\sqrt{\tfrac{2}{m}\bigl(1-\|v\|_4^4/\|v\|_2^4\bigr)}$.}
+\label{tab:q2d}
+\begin{tabular}{r cc c cc}
+\toprule
+$m$ & mean & sd & theory sd & min & max\\
+\midrule
+\rawinput{results/q2_table_d.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{results/q2_hist.pdf}
+\caption{Q2(d): histograms of $\|Sv\|^2/\|v\|^2$ over 100 independent CountSketches (dashed line: 1).}
+\label{fig:q2hist}
+\end{figure}
+
+The mean is 1 for every $m$ (\QtwoDMeanFifty, \QtwoDMeanFiveHundred, \QtwoDMeanFiveThousand): $\|Sv\|^2$ is unbiased. The spread shrinks with $m$: the standard deviation is \QtwoDSdFifty{} at $m=50$, \QtwoDSdFiveHundred{} at $m=500$ and \QtwoDSdFiveThousand{} at $m=5000$, i.e.\ it decreases like $1/\sqrt m$ ($\mathrm{sd}\cdot\sqrt m=\QtwoDSdSqrtMFifty,\ \QtwoDSdSqrtMFiveHundred,\ \QtwoDSdSqrtMFiveThousand$, close to $\sqrt2$). This is the exact CountSketch variance: since $\|Sv\|^2=\sum_i v_i^2+\sum_{i\ne l}\sigma_i\sigma_l v_iv_l\,\mathbf 1[h(i)=h(l)]$, I get $\mathbb{E}\|Sv\|^2=\|v\|^2$ and $\mathrm{Var}\|Sv\|^2=\tfrac2m(\|v\|_2^4-\|v\|_4^4)$. Here $\|v\|_4^4/\|v\|_2^4=\QtwoVfourFrac\cdot10^{-4}$ (no coordinate of the residual dominates), so the sd is almost exactly $\sqrt{2/m}$; the empirical values agree with the theory column within the sampling error of 100 draws. The histograms are visibly wider and right-skewed at $m=50$ (range \QtwoDMinFifty--\QtwoDMaxFifty) and become narrow and roughly symmetric around 1 at $m=500$ and $m=5000$.
+
+\subsection*{(e) CountSketch versus dense Gaussian sketch on a 50\,000-row subset}
+I drew 50\,000 rows uniformly without replacement once (seeded), and used this subset $(D',y')$ for both methods and all repetitions, with a fresh sketch per repetition; $m=500$. On the subset $\Loss(D',y',b')=\QtwoLossBprime$ and $\mathrm{rank}(D')=\QtwoRankSubset$. The dense $S\in\mathbb{R}^{500\times 50000}$ has i.i.d.\ $N(0,1/500)$ entries. Table~\ref{tab:q2e} reports the time to draw $S$ and form $SD'$ and $Sy'$ and the ratio $\Loss(D',y',\tilde a)/\Loss(D',y',b')$, averaged over 5 repetitions (min and max of the ratio also given).
+
+\begin{table}[H]
+\centering
+\caption{Q2(e): $m=500$, $n'=50\,000$, mean over 5 repetitions.}
+\label{tab:q2e}
+\begin{tabular}{l c c ccc}
+\toprule
+sketch & time to form $S$, $SD'$, $Sy'$ (s) & solve (s) & ratio (mean) & min & max\\
+\midrule
+\rawinput{results/q2_table_e.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two sketches give the same quality: mean ratios \QtwoECsRatio{} (CountSketch) and \QtwoEDnRatio{} (dense), with overlapping ranges (sd \QtwoECsRatioSd{} and \QtwoEDnRatioSd) and the sketched problems cost the same to solve. The difference is the cost of the sketch: CountSketch needs \QtwoECsForm\,s ($\pm\QtwoECsFormSd$) and the dense sketch \QtwoEDnForm\,s ($\pm\QtwoEDnFormSd$), about \QtwoEFormSpeed$\times$ more.
+
+\textbf{Which on the full $D$?} CountSketch. A dense $S\in\mathbb{R}^{500\times\nRows}$ would need \QtwoDenseGB\,GB just to store and $O(mnd)\approx3\cdot10^{10}$ multiply--adds to apply, while CountSketch needs no storage for $S$ beyond the $n$ hash values and signs and one $O(nd)$ pass; in part (c) it takes about 1\,s on the full data. By linear extrapolation of the measurement above, the dense sketch would need roughly \QtwoDenseEst\,s on the full $D$ (an estimate, not measured), and it would not fit comfortably in memory on a machine with a few GB of RAM. Since the quality is the same, nothing is gained by the dense sketch.
+
+% =====================================================================
+\appendix
+\section{All individual runs}
+
+\begin{table}[H]
+\centering
+\caption{Q1(b,c): all 25 runs. Baseline $\cost(D,B)=\QoneCostB$.}
+\small
+\begin{tabular}{rr rr rr}
+\toprule
+$m$ & run & $\cost(D,\Bhat)$ & ratio & $\cost(D,\Bplus)$ & ratio\\
+\midrule
+\rawinput{results/q1_table_runs.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Q2(b): all 35 runs. Baseline $\Loss(D,y,b)=\QtwoLossB$.}
+\small
+\begin{tabular}{rr r r r}
+\toprule
+$m$ & run & $\Loss(D,y,\tilde a)$ & ratio & $\|SD\tilde a-Sy\|^2$\\
+\midrule
+\rawinput{results/q2_table_runs.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{How to reproduce}
+Files: \texttt{common.py} (data, costs, sketches), \texttt{q1.py}, \texttt{q2.py} (experiments; they also write the figures and the tables in \texttt{results/}), \texttt{q1.ipynb}, \texttt{q2.ipynb} (executed notebooks running the same code), \texttt{verify\_checks.py}, \texttt{make\_macros.py}, \texttt{report.tex}.
+Run \texttt{python q1.py}, \texttt{python q2.py}, \texttt{python verify\_checks.py} (about 4, 3 and 1 minutes on one core), then \texttt{python make\_macros.py} and compile \texttt{report.tex}. If \texttt{fetch\_kddcup99} cannot download the data, \texttt{common.py} falls back to a local copy of \texttt{kddcup\_data\_10\_percent.gz} in the working directory.
+
+\end{document}
