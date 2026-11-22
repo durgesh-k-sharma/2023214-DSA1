@@ -1,5 +1,4 @@
-"""Write results/numbers.tex: one LaTeX macro per number quoted in the report text,
-taken straight from results/q1.json and results/q2.json (no hand-typed numbers)."""
+"""Write LaTeX macros for report values stored in the Q1 and Q2 result files."""
 import json
 q1 = json.load(open("results/q1.json")); q2 = json.load(open("results/q2.json"))
 W1 = {5: "Five", 10: "Ten", 15: "Fifteen", 20: "Twenty", 25: "TwentyFive"}
@@ -37,7 +36,6 @@ mac("QoneSpeedMax", f"{max(a['time_s']/q1['summary'][str(m)]['time_total']['mean
 cm=[q1["e"][str(k)]["cost"]["mean"] for k in W1]; mac("QoneCostMeanMin", f"{min(cm):.3f}"); mac("QoneCostMeanMax", f"{max(cm):.3f}")
 mac("QoneNiter", f"{q1['e_meta']['n_draws']}")
 mac("QoneCostRangeFiveLo", f"{q1['e']['5']['cost']['min']:.2f}"); mac("QoneCostRangeFiveHi", f"{q1['e']['5']['cost']['max']:.2f}")
-# Q2
 a2 = q2["a"]; mac("QtwoLossB", f"{a2['loss_b']:.2f}"); mac("QtwoTimeB", f"{a2['time_s']:.2f}")
 mac("QtwoLossZero", f"{a2['loss_zero_model']:,.0f}".replace(",", "\\,")); mac("QtwoLossPct", f"{100*a2['loss_b']/a2['loss_zero_model']:.2f}")
 mac("QtwoNormB", f"{a2['norm_b']:.1f}")

@@ -1,5 +1,5 @@
-"""Populate sklearn's cache from the supplied gz so fetch_kddcup99 works offline.
-Uses exactly the parsing that sklearn's _fetch_brute_kddcup99 uses."""
+"""Populate sklearn's cache from the supplied gz file for offline use.
+The parser follows sklearn's _fetch_brute_kddcup99 implementation."""
 import os, joblib, numpy as np
 from gzip import GzipFile
 from sklearn.datasets import get_data_home

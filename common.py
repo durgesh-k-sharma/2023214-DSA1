@@ -1,8 +1,7 @@
-"""Shared helpers for CSE558 Assignment (JL for k-means and linear regression).
+"""Shared helpers for the CSE558 JL assignment.
 
-Everything here is deterministic given MASTER_SEED.  Import this module BEFORE
-doing anything with numpy in the calling script: it pins BLAS to one thread so
-that wall-clock timings are comparable.
+The experiment functions use MASTER_SEED for reproducible random streams. Import
+this module before NumPy so it can limit BLAS to one thread for timing runs.
 """
 import os
 
@@ -24,7 +23,6 @@ LOCAL_GZ_CANDIDATES = [
     "/mnt/user-data/uploads/kddcup_data_10_percent.gz",
 ]
 
-# Column names in file order (identical to sklearn's loader).
 KDD_COLUMNS = [
     "duration", "protocol_type", "service", "flag", "src_bytes", "dst_bytes",
     "land", "wrong_fragment", "urgent", "hot", "num_failed_logins",
@@ -41,14 +39,11 @@ KDD_COLUMNS = [
 ]
 
 
-# ----------------------------------------------------------------------------
-# seeding
-# ----------------------------------------------------------------------------
 def make_rng(*key):
-    """Independent, reproducible generator for a named experiment.
+    """Return a reproducible generator for a named experiment.
 
     `key` is a tuple of ints, e.g. (question, part, m, repetition).  Distinct
-    keys give statistically independent streams (SeedSequence spawn_key).
+    keys define separate streams through SeedSequence's spawn_key.
     """
     ss = np.random.SeedSequence(MASTER_SEED, spawn_key=tuple(int(k) for k in key))
     return np.random.default_rng(ss)
@@ -60,20 +55,16 @@ def seed_int(*key):
     return int(ss.generate_state(1)[0] % (2**31 - 1))
 
 
-# ----------------------------------------------------------------------------
-# data
-# ----------------------------------------------------------------------------
 def _load_raw():
-    """Return (features DataFrame of bytes/numbers, target Series of bytes).
+    """Return feature and target Series from sklearn or the local data file.
 
-    Tries the assignment's own call first; if the machine has no network (and
-    no sklearn cache) falls back to the locally supplied 10% gz file.
+    Try sklearn's loader first. If it fails, read the local 10% gz file.
     """
     try:
         from sklearn.datasets import fetch_kddcup99
         kdd = fetch_kddcup99(subset=None, as_frame=True, download_if_missing=True)
         return kdd.data, kdd.target
-    except Exception as exc:  # noqa: BLE001 - any download failure -> local file
+    except Exception as exc:
         print(f"[common] fetch_kddcup99 failed ({type(exc).__name__}); using local gz")
     path = next((p for p in LOCAL_GZ_CANDIDATES if Path(p).exists()), None)
     if path is None:
@@ -86,27 +77,26 @@ def _load_raw():
 
 
 def build_design_matrix(features):
-    """Steps (i)-(iii) of the handout.  Returns (D float64, column names)."""
+    """Build the design matrix and return it with its column names."""
     X = features.copy()
     for c in CAT_COLS:
         X[c] = X[c].map(lambda b: b.decode() if isinstance(b, bytes) else b)
     numeric = [c for c in X.columns if c not in CAT_COLS]
-    num = X[numeric].astype(float)                       # (i) other 38 -> float
-    onehot = pd.get_dummies(X[CAT_COLS], dtype=float)    # (i) one-hot text cols
+    num = X[numeric].astype(float)
+    onehot = pd.get_dummies(X[CAT_COLS], dtype=float)
     M = pd.concat([num, onehot], axis=1)
     const = [c for c in M.columns if M[c].nunique() == 1]
-    M = M.drop(columns=const)                            # (ii) drop constants
+    M = M.drop(columns=const)
     lo, hi = M.min(), M.max()
-    M = (M - lo) / (hi - lo)                             # (iii) min-max to [0,1]
+    M = (M - lo) / (hi - lo)
     return M.to_numpy(dtype=np.float64), list(M.columns), const
 
 
 def load_data():
-    """Return D (n x d, float64), y (n, 0/1 float), info dict."""
+    """Return the float64 design matrix, binary response, and metadata."""
     feats, target = _load_raw()
     D, cols, const = build_design_matrix(feats)
     y = (target != b"normal.").to_numpy(dtype=float)
-    # guard: if a library version returned str labels, every row would be "attack"
     if not 0 < y.sum() < len(y):
         raise ValueError("labels are not bytes (b'normal.'); check sklearn version")
     info = dict(n=int(D.shape[0]), d=int(D.shape[1]), dropped_constant=const,
@@ -132,7 +122,7 @@ def hardware_info():
 
 
 class Timer:
-    """Wall-clock timer (time.perf_counter)."""
+    """Measure elapsed wall-clock time with time.perf_counter."""
     def __enter__(self):
         self.t0 = time.perf_counter()
         return self
@@ -141,13 +131,10 @@ class Timer:
         self.elapsed = time.perf_counter() - self.t0
 
 
-# ----------------------------------------------------------------------------
-# k-means helpers
-# ----------------------------------------------------------------------------
 def kmeans_cost(D, B, chunk=50_000):
-    """cost(D,B) = sum_i min_{b in B} ||D_i - b||^2  (assign to nearest centre).
+    """Compute the sum of squared distances to the nearest centre.
 
-    Uses ||x||^2 - 2 x.b + ||b||^2 in float64, clipped at 0, chunked for memory.
+    The calculation uses float64 chunks and clips small negative roundoff to 0.
     """
     B = np.asarray(B, dtype=np.float64)
     bb = (B * B).sum(1)
@@ -160,7 +147,7 @@ def kmeans_cost(D, B, chunk=50_000):
 
 
 def cluster_means(X, labels, k):
-    """Mean of the rows of X in each of the k clusters (rows of the result)."""
+    """Return one mean row for each of the k clusters."""
     sums = np.zeros((k, X.shape[1]))
     np.add.at(sums, labels, X)
     counts = np.bincount(labels, minlength=k).astype(float)
@@ -170,7 +157,7 @@ def cluster_means(X, labels, k):
 
 
 def partition_cost(X, labels, k, chunk=50_000):
-    """cost_X(C) = sum_j sum_{i in C_j} ||X_i - mu_j(X)||^2 for a partition."""
+    """Return the sum of squared distances to each row's partition mean."""
     mu = cluster_means(X, labels, k)
     total = 0.0
     for s in range(0, X.shape[0], chunk):
@@ -179,19 +166,16 @@ def partition_cost(X, labels, k, chunk=50_000):
     return total
 
 
-# ----------------------------------------------------------------------------
-# sketches
-# ----------------------------------------------------------------------------
 def gaussian_jl(rng, m, d):
     """A in R^{m x d}, i.i.d. N(0, 1/m)."""
     return rng.standard_normal((m, d)) / np.sqrt(m)
 
 
 def countsketch(rng, m, D, y=None):
-    """CountSketch of the rows of D (and y): returns (S@D, S@y or None).
+    """Apply CountSketch to D and optionally y.
 
-    h(i) uniform in {0..m-1}, sigma(i) uniform in {-1,+1}; row i of D is added
-    with sign sigma(i) to row h(i) of S@D.  S is never materialised.
+    Hash each row to one of m buckets and add it with a random sign. The sketch
+    matrix S is not materialized.
     """
     n = D.shape[0]
     h = rng.integers(0, m, size=n)
@@ -206,12 +190,12 @@ def countsketch(rng, m, D, y=None):
 
 
 def countsketch_vec(rng, m, v):
-    """S@v for a vector v (same hashing scheme and RNG draw order)."""
+    """Apply CountSketch to vector v using the same random draw order."""
     return countsketch(rng, m, v[:, None])[0][:, 0]
 
 
 def lstsq_solve(A, b):
-    """Least squares via numpy.linalg.lstsq (rcond=None -> eps*max(M,N))."""
+    """Solve least squares with numpy.linalg.lstsq and rcond=None."""
     return np.linalg.lstsq(A, b, rcond=None)[0]
 
 
@@ -221,6 +205,6 @@ def loss(D, y, a):
 
 
 def save_fig(fig, stem):
-    """Save a figure as vector PDF (for the report) and PNG (for notebooks)."""
+    """Save a figure as a PDF for the report and a PNG for the notebooks."""
     fig.savefig(f"{stem}.pdf")
     fig.savefig(f"{stem}.png", dpi=130)

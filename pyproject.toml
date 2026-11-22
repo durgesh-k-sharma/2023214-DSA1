@@ -1,0 +1,21 @@
+[project]
+name = "cse558-jl-assignment"
+version = "0.1.0"
+description = "Johnson-Lindenstrauss projection experiments for k-means and linear regression"
+requires-python = ">=3.10"
+dependencies = [
+    "matplotlib",
+    "numpy",
+    "pandas",
+    "scikit-learn",
+    "scipy",
+]
+
+[project.optional-dependencies]
+notebooks = [
+    "ipykernel",
+    "jupyter",
+]
+
+[tool.uv]
+package = false

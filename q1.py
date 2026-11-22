@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-import common as C  # must come before numpy-heavy work (pins BLAS threads)
+import common as C
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -23,7 +23,6 @@ def run():
     res = dict(info=info, hardware=C.hardware_info(), n=n, d=d)
     print("n, d =", n, d)
 
-    # ------------------------------------------------------------------ (a)
     km_seed = C.seed_int(1, 1)
     with C.Timer() as t:
         km = KMeans(n_clusters=K, n_init=5, random_state=km_seed).fit(D)
@@ -34,7 +33,6 @@ def run():
                     cost_partition_CD=C.partition_cost(D, labels_D, K))
     print("(a)", res["a"])
 
-    # ---------------------------------------------------------------- (b,c,d)
     runs = []
     for m in MS:
         for r in range(REPS):
@@ -47,10 +45,10 @@ def run():
                 with C.Timer() as t_km:
                     kmE = KMeans(n_clusters=K, n_init=5,
                                  random_state=C.seed_int(1, 2, m, r)).fit(E)
-            Bhat = C.cluster_means(D, kmE.labels_, K)             # (b)
+            Bhat = C.cluster_means(D, kmE.labels_, K)
             cost_hat = C.kmeans_cost(D, Bhat)
-            Apinv = np.linalg.pinv(A)                              # (c), d x m
-            Bplus = kmE.cluster_centers_ @ Apinv.T                 # rows A^+ a
+            Apinv = np.linalg.pinv(A)
+            Bplus = kmE.cluster_centers_ @ Apinv.T
             cost_plus = C.kmeans_cost(D, Bplus)
             runs.append(dict(m=m, rep=r, cost_hat=cost_hat, ratio_hat=cost_hat / cost_B,
                              cost_plus=cost_plus, ratio_plus=cost_plus / cost_B,
@@ -74,8 +72,6 @@ def run():
                        time_A=st("time_A"), time_E=st("time_E"))
     res["summary"] = {str(k): v for k, v in summ.items()}
 
-    # ------------------------------------------------------------------ (e)
-    # 10^4 random pairs (i, l), i != l, D_i != D_l ; same pairs for every m.
     rng = C.make_rng(1, 3)
     I = np.empty(0, dtype=np.int64); L = np.empty(0, dtype=np.int64)
     while I.size < N_PAIRS:
@@ -118,7 +114,6 @@ def run():
 
 def make_figures(res, pair_ratios, cost_ratios):
     S = res["summary"]
-    # (b)/(c): bar graph of mean ratio with min-max error bars
     x = np.arange(len(MS)); w = 0.38
     fig, ax = plt.subplots(figsize=(6.4, 3.8))
     for off, key, lab in [(-w / 2, "ratio_hat", r"$\hat B$ (cluster means in $\mathbb{R}^d$)"),
@@ -133,7 +128,6 @@ def make_figures(res, pair_ratios, cost_ratios):
     ax.set_title("Q1(b,c): cost ratio, mean with min/max over 5 runs")
     ax.legend(fontsize=8); fig.tight_layout(); C.save_fig(fig, OUT / "q1_ratio"); plt.close(fig)
 
-    # zoom on B-hat only (linear)
     fig, ax = plt.subplots(figsize=(6.4, 3.6))
     mean = np.array([S[str(m)]["ratio_hat"]["mean"] for m in MS])
     lo = mean - np.array([S[str(m)]["ratio_hat"]["min"] for m in MS])
@@ -146,7 +140,6 @@ def make_figures(res, pair_ratios, cost_ratios):
     ax.set_title(r"Q1(b): ratio for $\hat B$ (axis does not start at 0)")
     fig.tight_layout(); C.save_fig(fig, OUT / "q1_ratio_hat_zoom"); plt.close(fig)
 
-    # (d) times
     fig, ax = plt.subplots(figsize=(6.0, 3.6))
     tm = np.array([S[str(m)]["time_total"]["mean"] for m in MS])
     ax.plot(MS, tm, "o-", label=r"draw $A$ + compute $E$ + $k$-means on $E$ (mean of 5)")
@@ -155,7 +148,6 @@ def make_figures(res, pair_ratios, cost_ratios):
     ax.set_title("Q1(d): running time"); ax.legend(fontsize=8)
     fig.tight_layout(); C.save_fig(fig, OUT / "q1_time"); plt.close(fig)
 
-    # (e) box plots, both in one figure
     fig, ax = plt.subplots(figsize=(7.2, 4.2))
     pos1 = np.arange(len(MS)) * 3.0; pos2 = pos1 + 1.0
     b1 = ax.boxplot([pair_ratios[m] for m in MS], positions=pos1, widths=0.8, patch_artist=True,

@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-import common as C  # must come before numpy-heavy work (pins BLAS threads)
+import common as C
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -25,7 +25,6 @@ def run():
     res["rank"] = rank
     print("n, d, rank =", n, d, rank)
 
-    # ------------------------------------------------------------------ (a)
     with C.Timer() as t:
         b = C.lstsq_solve(D, y)
     loss_b = C.loss(D, y, b)
@@ -33,7 +32,6 @@ def run():
                     loss_zero_model=float(y @ y))
     print("(a)", res["a"])
 
-    # ------------------------------------------------------------------ (b,c)
     runs = []
     for m in MS:
         for r in range(REPS):
@@ -62,7 +60,6 @@ def run():
                         ["ratio", "loss", "sketched_loss", "time_total", "time_sketch", "time_solve"]}
     res["summary"] = summ
 
-    # ------------------------------------------------------------------ (d)
     v = D @ b - y
     v2 = float(v @ v)
     v4 = float((v ** 4).sum())
@@ -81,7 +78,6 @@ def run():
     res["d"] = dres
     res["d_meta"] = dict(v_norm2=v2, v_l4_4=v4, v4_over_v2sq=v4 / v2 ** 2, n_draws=N_DRAWS_D)
 
-    # ------------------------------------------------------------------ (e)
     rng = C.make_rng(2, 6)
     idx = rng.choice(n, size=SUBSET, replace=False)
     Dp, yp = D[idx], y[idx]
