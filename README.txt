@@ -35,9 +35,9 @@ The experiments write JSON results, figures, and LaTeX tables under results/. Af
 
     uv run python make_macros.py
 
-Compile report.tex with a LaTeX installation, for example:
+Compile report.tex with latexmk so that cross-references resolve:
 
-    pdflatex report.tex
+    latexmk -pdf report.tex
 
 To open the notebooks, install their optional dependencies and start Jupyter:
 

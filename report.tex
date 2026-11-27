@@ -52,7 +52,7 @@ K.~L.~Clarkson, D.~P.~Woodruff, \emph{Low rank approximation and regression in i
 the source code of scikit-learn's \texttt{fetch\_kddcup99} and the \texttt{numpy.linalg.lstsq} documentation.
 
 % =====================================================================
-\section{JL for $k$-means clustering ($k=15$)}
+\section{JL for \texorpdfstring{$k$-means clustering ($k=15$)}{k-means clustering (k=15)}}
 
 Throughout, $A\in\mathbb{R}^{m\times d}$ has i.i.d.\ $N(0,1/m)$ entries and $E=DA^{\top}$. Every clustering uses \texttt{KMeans(n\_clusters=15, n\_init=5)}.
 $\cost(D,B)$ is always evaluated from its definition (assign each row of $D$ to its nearest centre, add the squared distances).
@@ -236,7 +236,7 @@ $m$ & mean & sd & theory sd & min & max\\
 \label{fig:q2hist}
 \end{figure}
 
-The mean is 1 for every $m$ (\QtwoDMeanFifty, \QtwoDMeanFiveHundred, \QtwoDMeanFiveThousand): $\|Sv\|^2$ is unbiased. The spread shrinks with $m$: the standard deviation is \QtwoDSdFifty{} at $m=50$, \QtwoDSdFiveHundred{} at $m=500$ and \QtwoDSdFiveThousand{} at $m=5000$, i.e.\ it decreases like $1/\sqrt m$ ($\mathrm{sd}\cdot\sqrt m=\QtwoDSdSqrtMFifty,\ \QtwoDSdSqrtMFiveHundred,\ \QtwoDSdSqrtMFiveThousand$, close to $\sqrt2$). This is the exact CountSketch variance: since $\|Sv\|^2=\sum_i v_i^2+\sum_{i\ne l}\sigma_i\sigma_l v_iv_l\,\mathbf 1[h(i)=h(l)]$, I get $\mathbb{E}\|Sv\|^2=\|v\|^2$ and $\mathrm{Var}\|Sv\|^2=\tfrac2m(\|v\|_2^4-\|v\|_4^4)$. Here $\|v\|_4^4/\|v\|_2^4=\QtwoVfourFrac\cdot10^{-4}$ (no coordinate of the residual dominates), so the sd is almost exactly $\sqrt{2/m}$; the empirical values agree with the theory column within the sampling error of 100 draws. The histograms are visibly wider and right-skewed at $m=50$ (range \QtwoDMinFifty--\QtwoDMaxFifty) and become narrow and roughly symmetric around 1 at $m=500$ and $m=5000$.
+Table~\ref{tab:q2d} summarizes the ratios and Figure~\ref{fig:q2hist} shows their distributions. The mean is 1 for every $m$ (\QtwoDMeanFifty, \QtwoDMeanFiveHundred, \QtwoDMeanFiveThousand): $\|Sv\|^2$ is unbiased. The spread shrinks with $m$: the standard deviation is \QtwoDSdFifty{} at $m=50$, \QtwoDSdFiveHundred{} at $m=500$ and \QtwoDSdFiveThousand{} at $m=5000$, i.e.\ it decreases like $1/\sqrt m$ ($\mathrm{sd}\cdot\sqrt m=\QtwoDSdSqrtMFifty,\ \QtwoDSdSqrtMFiveHundred,\ \QtwoDSdSqrtMFiveThousand$, close to $\sqrt2$). This is the exact CountSketch variance: since $\|Sv\|^2=\sum_i v_i^2+\sum_{i\ne l}\sigma_i\sigma_l v_iv_l\,\mathbf 1[h(i)=h(l)]$, I get $\mathbb{E}\|Sv\|^2=\|v\|^2$ and $\mathrm{Var}\|Sv\|^2=\tfrac2m(\|v\|_2^4-\|v\|_4^4)$. Here $\|v\|_4^4/\|v\|_2^4=\QtwoVfourFrac\cdot10^{-4}$ (no coordinate of the residual dominates), so the sd is almost exactly $\sqrt{2/m}$; the empirical values agree with the theory column within the sampling error of 100 draws. The histograms are visibly wider and right-skewed at $m=50$ (range \QtwoDMinFifty--\QtwoDMaxFifty) and become narrow and roughly symmetric around 1 at $m=500$ and $m=5000$.
 
 \subsection*{(e) CountSketch versus dense Gaussian sketch on a 50\,000-row subset}
 I drew 50\,000 rows uniformly without replacement once (seeded), and used this subset $(D',y')$ for both methods and all repetitions, with a fresh sketch per repetition; $m=500$. On the subset $\Loss(D',y',b')=\QtwoLossBprime$ and $\mathrm{rank}(D')=\QtwoRankSubset$. The dense $S\in\mathbb{R}^{500\times 50000}$ has i.i.d.\ $N(0,1/500)$ entries. Table~\ref{tab:q2e} reports the time to draw $S$ and form $SD'$ and $Sy'$ and the ratio $\Loss(D',y',\tilde a)/\Loss(D',y',b')$, averaged over 5 repetitions (min and max of the ratio also given).
@@ -289,6 +289,10 @@ $m$ & run & $\Loss(D,y,\tilde a)$ & ratio & $\|SD\tilde a-Sy\|^2$\\
 \end{table}
 
 \section{How to reproduce}
-Install Python 3.10 or newer and \texttt{uv}, then run \texttt{uv sync} from the repository directory. Run \texttt{uv run python q1.py}, \texttt{uv run python q2.py} and \texttt{uv run python verify\_checks.py}. The experiment scripts write figures, tables and JSON results under \texttt{results/}. After both experiments finish, run \texttt{uv run python make\_macros.py}, then compile \texttt{report.tex} with \texttt{pdflatex}. If \texttt{fetch\_kddcup99} cannot download the data, put \texttt{kddcup\_data\_10\_percent.gz} in the repository directory. To run a notebook, install its optional dependencies with \texttt{uv sync --extra notebooks}, then start Jupyter with \texttt{uv run --extra notebooks jupyter notebook q1.ipynb} or \texttt{q2.ipynb}.
+Install Python 3.10 or newer and \texttt{uv}, then run \texttt{uv sync} from the repository directory. Run \texttt{uv run python q1.py}, \texttt{uv run python q2.py} and \texttt{uv run python verify\_checks.py}. The experiment scripts write figures, tables and JSON results under \texttt{results/}.
+
+After both experiments finish, run \texttt{uv run python make\_macros.py}, then compile \texttt{report.tex} with \texttt{latexmk -pdf report.tex} so cross-references are resolved. If \texttt{fetch\_kddcup99} cannot download the data, put \texttt{kddcup\_data\_10\_percent.gz} in the repository directory.
+
+To run a notebook, install its optional dependencies with \texttt{uv sync --extra notebooks}, then start Jupyter with \texttt{uv run --extra notebooks jupyter notebook q1.ipynb} or \texttt{q2.ipynb}.
 
 \end{document}
